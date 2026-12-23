@@ -1,0 +1,13 @@
+{
+  "name": "NUI-FLOW（縫製案件 粗利＆入出金管理）",
+  "short_name": "NUI-FLOW",
+  "description": "縫製工場の案件別粗利・入出金を端末内で完結管理するWebアプリ",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f1f5f9",
+  "theme_color": "#1e3a8a",
+  "orientation": "portrait",
+  "scope": "/",
+  "lang": "ja",
+  "categories": ["business", "productivity", "finance"]
+}
