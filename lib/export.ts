@@ -1,9 +1,11 @@
-import { PROJECT_STATUSES, SewingProject } from '@/types/project';
+import { InventoryItem, OperatorName } from '@/types/inventory';
 import {
-  calculateKpiSummary,
-  calculateProjectMetrics,
-  formatDateSlash,
-  formatMonthLabel,
+  calculateItemValuation,
+  calculateZaikoKpi,
+  getFileTimestamp,
+  getNowTimestamp,
+  getStockStatus,
+  toSafeNonNegativeInt,
 } from './storage';
 
 const escapeCsvField = (value: string | number): string => {
@@ -15,49 +17,44 @@ const escapeCsvField = (value: string | number): string => {
 };
 
 /**
- * Windows版Excelで文字化けしないUTF-8 BOM付きCSV文字列を生成
+ * スプレッドシート／Excel両対応のUTF-8 BOM付きCSV文字列を生成
  */
-export function buildProjectsCsv(projects: SewingProject[]): string {
+export function buildInventoryCsv(items: InventoryItem[]): string {
   const headers = [
-    '案件ID',
-    '受注日',
-    '納品予定日',
-    '入金予定日',
-    '取引先名',
-    '品番・品名',
-    '枚数',
+    '部品コード',
+    '品名',
+    '保管棚番',
+    '識別特徴',
+    '現在庫',
+    '安全在庫',
+    '在庫ステータス',
     '単価(円)',
-    '売上金額(円)',
-    '生地・資材費(円)',
-    '外注加工費(円)',
-    '社内工賃目安(円)',
-    '原価合計(円)',
-    '粗利益(円)',
-    '粗利率(%)',
-    'ステータス',
-    'メモ・備考',
+    '在庫評価額(円)',
+    '備考',
+    '最終更新日時',
+    '最終更新者',
+    '棚卸し確認日時',
+    '棚卸し確認者',
   ];
 
-  const rows = projects.map((project) => {
-    const m = calculateProjectMetrics(project);
+  const rows = items.map((item) => {
+    const status = getStockStatus(item);
+    const valuation = calculateItemValuation(item);
     return [
-      project.id,
-      formatDateSlash(project.orderDate),
-      formatDateSlash(project.deliveryDate),
-      formatDateSlash(project.paymentDate),
-      project.clientName,
-      project.productName,
-      project.quantity,
-      project.unitPrice,
-      m.sales,
-      project.materialCost,
-      project.outsourceCost,
-      project.laborCost,
-      m.totalCost,
-      m.grossProfit,
-      m.grossMarginRate.toFixed(1),
-      project.status,
-      project.notes,
+      item.code,
+      item.name,
+      item.shelf,
+      item.feature,
+      item.stock,
+      item.safetyStock,
+      status,
+      item.unitPrice,
+      valuation,
+      item.notes,
+      item.updatedAt,
+      item.updatedBy,
+      item.stocktakeAt,
+      item.stocktakeBy,
     ].map(escapeCsvField);
   });
 
@@ -66,22 +63,18 @@ export function buildProjectsCsv(projects: SewingProject[]): string {
     ...rows.map((r) => r.join(',')),
   ].join('\r\n');
 
-  // UTF-8 BOMを先頭に付与（Windows版Excelの文字化け防止）
+  // Windows版Excel・Googleスプレッドシート双方で文字化けしないUTF-8 BOMを先頭に付与
   return `\uFEFF${csvBody}`;
 }
 
 /**
- * BOM付きCSVをダウンロード
+ * BOM付きUTF-8 CSVファイルをダウンロード
  */
-export function downloadProjectsCsv(
-  projects: SewingProject[],
-  selectedMonth: string
-): void {
-  const csvContent = buildProjectsCsv(projects);
+export function downloadInventoryCsv(items: InventoryItem[]): void {
+  const csvContent = buildInventoryCsv(items);
   const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
   const url = URL.createObjectURL(blob);
-  const suffix = selectedMonth === 'ALL' ? '全期間' : selectedMonth;
-  const filename = `NUI-FLOW_案件一覧_${suffix}.csv`;
+  const filename = `ZAIKO-navi_製造2課_在庫一覧_${getFileTimestamp()}.csv`;
 
   const link = document.createElement('a');
   link.href = url;
@@ -93,122 +86,372 @@ export function downloadProjectsCsv(
 }
 
 /**
- * 月次経営振り返り用のAI分析テキストを生成
+ * ArrayBufferからUTF-8（BOM対応）またはShift_JISを自動判別してデコード
+ * WindowsのExcelで編集・上書き保存されたShift_JIS形式のCSVも文字化けせず読み込める
  */
-export function buildAiAnalysisPrompt(
-  targetProjects: SewingProject[],
-  allProjects: SewingProject[],
-  selectedMonth: string
-): string {
-  const periodLabel = formatMonthLabel(selectedMonth);
-  const kpi = calculateKpiSummary(targetProjects, allProjects);
-
-  const materialRatio =
-    kpi.totalSales > 0 ? ((kpi.totalMaterialCost / kpi.totalSales) * 100).toFixed(1) : '0.0';
-  const outsourceRatio =
-    kpi.totalSales > 0 ? ((kpi.totalOutsourceCost / kpi.totalSales) * 100).toFixed(1) : '0.0';
-  const laborRatio =
-    kpi.totalSales > 0 ? ((kpi.totalLaborCost / kpi.totalSales) * 100).toFixed(1) : '0.0';
-
-  // ステータス別集計
-  const statusLines = PROJECT_STATUSES.map((status) => {
-    const list = targetProjects.filter((p) => p.status === status);
-    const sales = list.reduce((sum, p) => sum + calculateProjectMetrics(p).sales, 0);
-    return `  - ${status}: ${list.length}件 / ${sales.toLocaleString('ja-JP')}円`;
-  }).join('\n');
-
-  // 取引先別集計
-  const clientMap = new Map<
-    string,
-    { count: number; sales: number; grossProfit: number; quantity: number }
-  >();
-  for (const project of targetProjects) {
-    const m = calculateProjectMetrics(project);
-    const key = project.clientName || '未設定';
-    const current = clientMap.get(key) || {
-      count: 0,
-      sales: 0,
-      grossProfit: 0,
-      quantity: 0,
-    };
-    current.count += 1;
-    current.sales += m.sales;
-    current.grossProfit += m.grossProfit;
-    current.quantity += project.quantity;
-    clientMap.set(key, current);
+export function decodeCsvArrayBuffer(buffer: ArrayBuffer): string {
+  try {
+    const utf8Decoder = new TextDecoder('utf-8', { fatal: true });
+    const decoded = utf8Decoder.decode(buffer);
+    return decoded.replace(/^\uFEFF/, '');
+  } catch {
+    try {
+      const sjisDecoder = new TextDecoder('shift-jis');
+      return sjisDecoder.decode(buffer).replace(/^\uFEFF/, '');
+    } catch {
+      const fallbackDecoder = new TextDecoder('utf-8');
+      return fallbackDecoder.decode(buffer).replace(/^\uFEFF/, '');
+    }
   }
-
-  const clientLines = Array.from(clientMap.entries())
-    .sort((a, b) => b[1].sales - a[1].sales)
-    .map(([client, stat]) => {
-      const rate = stat.sales > 0 ? ((stat.grossProfit / stat.sales) * 100).toFixed(1) : '0.0';
-      return `  - ${client}: ${stat.count}件(${stat.quantity}枚) / 売上 ${stat.sales.toLocaleString('ja-JP')}円 / 粗利 ${stat.grossProfit.toLocaleString('ja-JP')}円 (粗利率 ${rate}%)`;
-    })
-    .join('\n');
-
-  // 案件別明細
-  const detailLines = targetProjects
-    .map((p) => {
-      const m = calculateProjectMetrics(p);
-      const notePart = p.notes ? ` / 備考: ${p.notes}` : '';
-      return `  - [${p.id}] ${p.clientName}｜${p.productName} (${p.quantity}枚×${p.unitPrice.toLocaleString('ja-JP')}円＝売上${m.sales.toLocaleString('ja-JP')}円)｜原価計${m.totalCost.toLocaleString('ja-JP')}円(資材${p.materialCost.toLocaleString('ja-JP')}/外注${p.outsourceCost.toLocaleString('ja-JP')}/工賃${p.laborCost.toLocaleString('ja-JP')})｜粗利${m.grossProfit.toLocaleString('ja-JP')}円(${m.grossMarginRate.toFixed(1)}%)｜${p.status}｜納品${formatDateSlash(p.deliveryDate)}・入金${formatDateSlash(p.paymentDate)}${notePart}`;
-    })
-    .join('\n');
-
-  // 未入金（請求済）の明細（全期間）
-  const unpaidProjects = allProjects.filter((p) => p.status === '請求済');
-  const unpaidLines =
-    unpaidProjects.length > 0
-      ? unpaidProjects
-          .map((p) => {
-            const m = calculateProjectMetrics(p);
-            return `  - [${p.id}] ${p.clientName}｜${p.productName}｜${m.sales.toLocaleString('ja-JP')}円｜入金予定日: ${formatDateSlash(p.paymentDate)}`;
-          })
-          .join('\n')
-      : '  - 該当なし（すべて回収済または請求前）';
-
-  return `あなたは縫製工場・アパレル製造業に精通した経営コンサルタントです。
-以下の「NUI-FLOW」月次実績データをもとに、今月の経営振り返りと来月の改善アクションを具体的に提案してください。
-
-========================================
-■ 対象期間：${periodLabel}（${kpi.projectCount}件）
-========================================
-【1. 業績サマリー】
-・売上合計：${kpi.totalSales.toLocaleString('ja-JP')}円
-・原価合計：${kpi.totalCost.toLocaleString('ja-JP')}円
-  - 生地・資材費：${kpi.totalMaterialCost.toLocaleString('ja-JP')}円（対売上 ${materialRatio}%）
-  - 外注加工費　：${kpi.totalOutsourceCost.toLocaleString('ja-JP')}円（対売上 ${outsourceRatio}%）
-  - 社内工賃目安：${kpi.totalLaborCost.toLocaleString('ja-JP')}円（対売上 ${laborRatio}%）
-・粗利益合計：${kpi.totalGrossProfit.toLocaleString('ja-JP')}円
-・平均粗利率：${kpi.averageMarginRate.toFixed(1)}%
-・未入金残高（請求済・全期間）：${kpi.unpaidBalance.toLocaleString('ja-JP')}円（${kpi.unpaidCount}件）
-
-【2. ステータス別状況（対象期間）】
-${statusLines || '  - データなし'}
-
-【3. 取引先別集計（対象期間）】
-${clientLines || '  - データなし'}
-
-【4. 案件別明細（対象期間）】
-${detailLines || '  - データなし'}
-
-【5. 未入金（請求済）案件一覧（全期間）】
-${unpaidLines}
-
-========================================
-■ 分析・提案してほしい項目
-========================================
-1. 粗利率・収益性の評価（高粗利案件と低粗利案件の要因分析）
-2. 原価バランス（資材費・外注費・社内工賃）の改善ポイント
-3. 資金繰り・未入金回収の注意点とチェック事項
-4. 取引先別の単価交渉・リピート受注に向けた来月の具体アクション（3つ）`;
 }
 
 /**
- * テキストをクリップボードへコピー（HTTP環境でも動くフォールバック付き）
+ * RFC4180準拠のCSV文字列パーサー（ダブルクォート内のカンマ・改行に対応）
+ */
+export function parseCsvRows(csvText: string): string[][] {
+  const text = csvText.replace(/^\uFEFF/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i];
+    const next = text[i + 1];
+
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i += 1;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\r' && next === '\n') {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = '';
+      i += 1;
+    } else if (ch === '\n' || ch === '\r') {
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = '';
+    } else {
+      field += ch;
+    }
+  }
+
+  if (field.length > 0 || row.length > 0) {
+    row.push(field.trim());
+    rows.push(row);
+  }
+
+  return rows.filter((r) => r.some((cell) => cell !== ''));
+}
+
+export interface CsvParseResult {
+  items: InventoryItem[];
+  skippedRows: number;
+  error?: string;
+}
+
+const normalizeHeader = (header: string): string =>
+  header
+    .replace(/[\s　()（）]/g, '')
+    .toLowerCase();
+
+/**
+ * CSVテキストを解析してInventoryItem配列に変換
+ */
+export function parseInventoryCsv(
+  csvText: string,
+  operator: OperatorName
+): CsvParseResult {
+  const rows = parseCsvRows(csvText);
+  if (rows.length === 0) {
+    return {
+      items: [],
+      skippedRows: 0,
+      error: 'CSVファイルにデータが含まれていません。',
+    };
+  }
+
+  const firstRowNorm = rows[0].map(normalizeHeader);
+  const hasHeader = firstRowNorm.some((h) =>
+    /部品コード|コード|品番|品名|保管棚番|棚番|現在庫|^code$|^name$/.test(h)
+  );
+
+  const findCol = (patterns: RegExp[], fallbackIdx: number): number => {
+    if (!hasHeader) return fallbackIdx;
+    for (const pattern of patterns) {
+      const idx = firstRowNorm.findIndex((h) => pattern.test(h));
+      if (idx !== -1) return idx;
+    }
+    return -1;
+  };
+
+  const colCode = findCol([/^部品コード$/, /コード|品番|型番|^code$/], 0);
+  const colName = findCol([/^品名$/, /部品名|商品名|名称|^name$/], 1);
+  const colShelf = findCol([/^保管棚番$/, /棚番|保管場所|ロケーション|^棚$|^shelf$/], 2);
+  const colFeature = findCol([/^識別特徴$/, /特徴|識別|外観|シール|^feature$/], 3);
+  const colStock = findCol([/^現在庫$/, /^現在庫数$|^在庫数$|^在庫$|実棚|^stock$/], 4);
+  const colSafety = findCol([/^安全在庫$/, /安全在庫数|発注点|基準在庫|^safetystock$/], 5);
+  const colPrice = findCol([/^単価円$/, /^単価$/, /価格|仕入単価|^unitprice$/], 7);
+  const colNotes = findCol([/^備考$/, /メモ|注意|^notes$/], 9);
+  const colUpdatedAt = findCol([/最終更新日時|更新日時|^updatedat$/], 10);
+  const colUpdatedBy = findCol([/最終更新者|更新者|^担当者$|^updatedby$/], 11);
+  const colStocktakeAt = findCol([/棚卸し確認日時|棚卸日時|^stocktakeat$/], 12);
+  const colStocktakeBy = findCol([/棚卸し確認者|棚卸担当|^stocktakeby$/], 13);
+
+  // ヘッダーなし8列シンプルCSV (コード,品名,棚番,識別特徴,現在庫,安全在庫,単価,備考) のフォールバック補正
+  const effectivePriceCol =
+    !hasHeader && rows[0].length <= 8 ? 6 : colPrice;
+  const effectiveNotesCol =
+    !hasHeader && rows[0].length <= 8 ? 7 : colNotes;
+
+  if (colCode === -1 || colName === -1) {
+    return {
+      items: [],
+      skippedRows: 0,
+      error:
+        '「部品コード」または「品名」の列が見つかりません。本アプリから出力したCSV形式をご使用ください。',
+    };
+  }
+
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+  const now = getNowTimestamp();
+  const parsedMap = new Map<string, InventoryItem>();
+  let skippedRows = 0;
+
+  for (const r of dataRows) {
+    const code = (r[colCode] ?? '').trim();
+    const name = (r[colName] ?? '').trim();
+    if (!code || !name) {
+      skippedRows += 1;
+      continue;
+    }
+
+    const shelf = colShelf >= 0 && r[colShelf] ? r[colShelf].trim() : '未設定';
+    const feature =
+      colFeature >= 0 && r[colFeature] ? r[colFeature].trim() : '指定なし';
+    const stock = colStock >= 0 ? toSafeNonNegativeInt(r[colStock]) : 0;
+    const safetyStock = colSafety >= 0 ? toSafeNonNegativeInt(r[colSafety]) : 0;
+    const unitPrice =
+      effectivePriceCol >= 0 ? toSafeNonNegativeInt(r[effectivePriceCol]) : 0;
+    const notes =
+      effectiveNotesCol >= 0 && r[effectiveNotesCol]
+        ? r[effectiveNotesCol].trim()
+        : '';
+    const updatedAt =
+      colUpdatedAt >= 0 && r[colUpdatedAt] ? r[colUpdatedAt].trim() : now;
+    const updatedBy =
+      colUpdatedBy >= 0 && r[colUpdatedBy] ? r[colUpdatedBy].trim() : operator;
+    const stocktakeAt =
+      colStocktakeAt >= 0 && r[colStocktakeAt] ? r[colStocktakeAt].trim() : '';
+    const stocktakeBy =
+      colStocktakeBy >= 0 && r[colStocktakeBy] ? r[colStocktakeBy].trim() : '';
+
+    parsedMap.set(code, {
+      code,
+      name,
+      shelf,
+      feature,
+      stock,
+      safetyStock,
+      unitPrice,
+      notes,
+      updatedAt,
+      updatedBy,
+      stocktakeAt,
+      stocktakeBy,
+    });
+  }
+
+  const items = Array.from(parsedMap.values());
+  if (items.length === 0) {
+    return {
+      items: [],
+      skippedRows,
+      error: '有効な部品データ行が見つかりませんでした。',
+    };
+  }
+
+  return { items, skippedRows };
+}
+
+export type CsvImportMode = 'merge' | 'replace';
+
+/**
+ * 取り込んだCSV品目リストを既存データへ反映
+ * - merge: 同じ部品コードはCSV側で更新、新規コードは末尾へ追加（既存の他品目は保持）
+ * - replace: CSVに含まれる品目で全件置き換え
+ */
+export function applyImportedCsvItems(
+  currentItems: InventoryItem[],
+  importedItems: InventoryItem[],
+  mode: CsvImportMode,
+  operator: OperatorName
+): { nextItems: InventoryItem[]; updatedCount: number; addedCount: number } {
+  const now = getNowTimestamp();
+
+  if (mode === 'replace') {
+    const currentMap = new Map(currentItems.map((i) => [i.code, i]));
+    let updatedCount = 0;
+    let addedCount = 0;
+    const nextItems = importedItems.map((imp) => {
+      const prev = currentMap.get(imp.code);
+      if (prev) {
+        updatedCount += 1;
+        const changed =
+          prev.stock !== imp.stock ||
+          prev.safetyStock !== imp.safetyStock ||
+          prev.unitPrice !== imp.unitPrice ||
+          prev.shelf !== imp.shelf ||
+          prev.feature !== imp.feature ||
+          prev.name !== imp.name ||
+          prev.notes !== imp.notes;
+        return changed
+          ? { ...imp, updatedAt: now, updatedBy: operator }
+          : {
+              ...imp,
+              updatedAt: imp.updatedAt || prev.updatedAt || now,
+              updatedBy: imp.updatedBy || prev.updatedBy || operator,
+              stocktakeAt: imp.stocktakeAt || prev.stocktakeAt,
+              stocktakeBy: imp.stocktakeBy || prev.stocktakeBy,
+            };
+      }
+      addedCount += 1;
+      return { ...imp, updatedAt: now, updatedBy: operator };
+    });
+
+    return { nextItems, updatedCount, addedCount };
+  }
+
+  // merge mode
+  const importedMap = new Map(importedItems.map((i) => [i.code, i]));
+  const seenCodes = new Set<string>();
+  let updatedCount = 0;
+  let addedCount = 0;
+
+  const mergedExisting = currentItems.map((curr) => {
+    const imp = importedMap.get(curr.code);
+    if (!imp) return curr;
+    seenCodes.add(curr.code);
+    updatedCount += 1;
+
+    const changed =
+      curr.stock !== imp.stock ||
+      curr.safetyStock !== imp.safetyStock ||
+      curr.unitPrice !== imp.unitPrice ||
+      curr.shelf !== imp.shelf ||
+      curr.feature !== imp.feature ||
+      curr.name !== imp.name ||
+      curr.notes !== imp.notes;
+
+    return {
+      ...imp,
+      updatedAt: changed ? now : imp.updatedAt || curr.updatedAt || now,
+      updatedBy: changed ? operator : imp.updatedBy || curr.updatedBy || operator,
+      stocktakeAt: imp.stocktakeAt || curr.stocktakeAt,
+      stocktakeBy: imp.stocktakeBy || curr.stocktakeBy,
+    };
+  });
+
+  const newlyAdded: InventoryItem[] = [];
+  for (const imp of importedItems) {
+    if (!seenCodes.has(imp.code)) {
+      addedCount += 1;
+      newlyAdded.push({
+        ...imp,
+        updatedAt: now,
+        updatedBy: operator,
+      });
+    }
+  }
+
+  return {
+    nextItems: [...mergedExisting, ...newlyAdded],
+    updatedCount,
+    addedCount,
+  };
+}
+
+/**
+ * 社内AI発注・分析コピー用テキストを生成（Copilot / Google Workspace対応）
+ */
+export function buildAiOrderAnalysisPrompt(
+  items: InventoryItem[],
+  operator: OperatorName
+): string {
+  const kpi = calculateZaikoKpi(items);
+  const now = getNowTimestamp();
+
+  const alertItems = items.filter((item) => getStockStatus(item) !== '適正');
+  const alertLines =
+    alertItems.length > 0
+      ? alertItems
+          .map((item) => {
+            const status = getStockStatus(item);
+            const shortage = Math.max(0, item.safetyStock - item.stock);
+            const noteText = item.notes ? item.notes : '特になし';
+            return `- [${status}] ${item.code}｜${item.name}｜保管棚番: ${item.shelf}｜識別特徴: ${item.feature}｜現在庫: ${item.stock}（安全在庫: ${item.safetyStock} / 不足: ${shortage}）｜単価: ${item.unitPrice.toLocaleString('ja-JP')}円｜備考: ${noteText}`;
+          })
+          .join('\n')
+      : '- 現在、要発注・欠品品目はありません（全品目が安全在庫を上回っています）';
+
+  const allItemLines =
+    items.length > 0
+      ? items
+          .map((item, index) => {
+            const status = getStockStatus(item);
+            const valuation = calculateItemValuation(item);
+            const noteText = item.notes ? item.notes : '-';
+            const updateInfo = item.updatedAt
+              ? `${item.updatedAt}（${item.updatedBy || '未記録'}）`
+              : '未記録';
+            return `${index + 1}) ${item.code} | ${item.name} | 保管棚番: ${item.shelf} | 識別特徴: ${item.feature} | ステータス: ${status} | 現在庫: ${item.stock} | 安全在庫: ${item.safetyStock} | 単価: ${item.unitPrice.toLocaleString('ja-JP')}円 | 評価額: ${valuation.toLocaleString('ja-JP')}円 | 備考: ${noteText} | 最終更新: ${updateInfo}`;
+          })
+          .join('\n')
+      : '（登録品目なし）';
+
+  return `あなたは製造業（部品加工・組立現場）の優秀な生産管理・資材購買アドバイザーです。
+以下の現在庫データをもとに、製造2課向けの「発注リストおよび在庫改善レポート」を作成してください。
+1. 今すぐ発注すべき「要発注・欠品品目」の優先度付き発注リスト（品目・棚番・現在庫・安全在庫・推奨発注数・備考の納期注意点）
+2. 似た型番や隣接棚（A-1棚など）における「取り間違いリスク」への現場対策アドバイス
+3. 在庫金額の偏りや安全在庫設定の見直しポイント3つ
+
+========================================
+■ 製造2課 現在庫サマリー（出力日時: ${now} / 出力担当: ${operator}）
+========================================
+・登録品目数：全${kpi.totalItems}品目
+・要発注・警告：${kpi.alertCount}品目（うち欠品 ${kpi.outOfStockCount}品目）
+・在庫評価額合計：¥${kpi.totalValuation.toLocaleString('ja-JP')}
+
+■ 要発注・欠品品目ピックアップ（${alertItems.length}件）
+${alertLines}
+
+■ 全品目の明細データ（全${items.length}件）
+${allItemLines}`;
+}
+
+/**
+ * クリップボードへコピー（ローカルHTTP環境やfile://環境でも動作するフォールバック付き）
  */
 export async function copyTextToClipboard(text: string): Promise<boolean> {
-  if (typeof navigator !== 'undefined' && navigator.clipboard && window.isSecureContext) {
+  if (
+    typeof navigator !== 'undefined' &&
+    navigator.clipboard &&
+    typeof window !== 'undefined' &&
+    window.isSecureContext
+  ) {
     try {
       await navigator.clipboard.writeText(text);
       return true;

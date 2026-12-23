@@ -1,140 +1,155 @@
 import {
-  MonthlyKpiSummary,
-  PROJECT_STATUSES,
-  ProjectMetrics,
-  ProjectStatus,
-  SewingProject,
-} from '@/types/project';
-
-export const STORAGE_KEY = 'nui_flow_projects_v1';
+  FeatureBadgeTone,
+  InventoryItem,
+  StockStatus,
+  ZaikoKpiSummary,
+} from '@/types/inventory';
 
 /**
- * 初回起動時（localStorageが空のとき）に自動読み込みするサンプルデータ4件
+ * 【絶対厳守】データ保存先キー（このキーのみをlocalStorageで使用）
  */
-export const INITIAL_SAMPLE_PROJECTS: SewingProject[] = [
+export const STORAGE_KEY = 'zaiko_navi_items_v1';
+
+/**
+ * 初回起動時（localStorageが空のとき）のみ自動読み込みするサンプルデータ5件
+ */
+export const INITIAL_SAMPLE_ITEMS: InventoryItem[] = [
   {
-    id: '2026-1201',
-    orderDate: '2026-12-02',
-    deliveryDate: '2026-12-15',
-    paymentDate: '2027-01-31',
-    clientName: 'Aアパレル',
-    productName: 'オックスフォードシャツ',
-    quantity: 150,
-    unitPrice: 2800,
-    materialCost: 95000,
-    outsourceCost: 30000,
-    laborCost: 120000,
-    status: '請求済',
-    notes: '繰返発注あり',
+    code: 'PT-101',
+    name: '六角穴付ボルト M6×15',
+    shelf: 'A-1棚 上段',
+    feature: '青シール箱・ステンレス',
+    stock: 45,
+    safetyStock: 50,
+    unitPrice: 18,
+    notes: '要発注ライン割れ',
+    updatedAt: '2026/12/23 08:30',
+    updatedBy: 'サトウ',
+    stocktakeAt: '',
+    stocktakeBy: '',
   },
   {
-    id: '2026-1202',
-    orderDate: '2026-12-05',
-    deliveryDate: '2026-12-20',
-    paymentDate: '2027-01-31',
-    clientName: 'B商事',
-    productName: 'キャンバス大型トート',
-    quantity: 300,
-    unitPrice: 1200,
-    materialCost: 84000,
-    outsourceCost: 45000,
-    laborCost: 90000,
-    status: '請求済',
-    notes: 'プリント外注',
+    code: 'PT-102',
+    name: '六角穴付ボルト M6×20',
+    shelf: 'A-1棚 下段',
+    feature: '赤シール箱・黒染め',
+    stock: 180,
+    safetyStock: 50,
+    unitPrice: 20,
+    notes: 'PT-101と取り間違い注意',
+    updatedAt: '2026/12/23 08:35',
+    updatedBy: 'サトウ',
+    stocktakeAt: '',
+    stocktakeBy: '',
   },
   {
-    id: '2026-1203',
-    orderDate: '2026-12-10',
-    deliveryDate: '2026-12-26',
-    paymentDate: '2027-02-28',
-    clientName: 'Cブランド',
-    productName: 'ワークジャケット',
-    quantity: 80,
-    unitPrice: 5500,
-    materialCost: 132000,
-    outsourceCost: 40000,
-    laborCost: 112000,
-    status: '生産中',
-    notes: '資材追加+1万',
+    code: 'PT-205',
+    name: 'ナイロンワッシャー 6mm',
+    shelf: 'B-2棚 中段',
+    feature: '透明ケース・白色',
+    stock: 320,
+    safetyStock: 100,
+    unitPrice: 5,
+    notes: '袋単位（100個入）',
+    updatedAt: '2026/12/22 16:40',
+    updatedBy: 'タナカ',
+    stocktakeAt: '',
+    stocktakeBy: '',
   },
   {
-    id: '2026-1204',
-    orderDate: '2026-12-14',
-    deliveryDate: '2027-01-10',
-    paymentDate: '2027-02-28',
-    clientName: 'Aアパレル',
-    productName: 'イージーパンツ',
-    quantity: 200,
-    unitPrice: 2400,
-    materialCost: 110000,
-    outsourceCost: 20000,
-    laborCost: 140000,
-    status: '資材手配',
-    notes: '1月第2週納品',
+    code: 'MT-310',
+    name: '切削油ハイカット 4L缶',
+    shelf: 'C-1棚 床置',
+    feature: '緑ラベル・引火注意',
+    stock: 2,
+    safetyStock: 3,
+    unitPrice: 3800,
+    notes: '納期3日かかるため早め発注',
+    updatedAt: '2026/12/23 09:10',
+    updatedBy: 'スズキ',
+    stocktakeAt: '',
+    stocktakeBy: '',
+  },
+  {
+    code: 'PK-402',
+    name: '出荷用緩衝材ロール 50m',
+    shelf: 'D-3棚 横',
+    feature: '黄色バンド巻',
+    stock: 6,
+    safetyStock: 4,
+    unitPrice: 1450,
+    notes: '梱包作業場兼用',
+    updatedAt: '2026/12/22 17:15',
+    updatedBy: '現場タブレット',
+    stocktakeAt: '',
+    stocktakeBy: '',
   },
 ];
 
-const isValidStatus = (status: unknown): status is ProjectStatus => {
-  return typeof status === 'string' && PROJECT_STATUSES.includes(status as ProjectStatus);
-};
-
-const toSafeNumber = (value: unknown): number => {
+export const toSafeNonNegativeInt = (value: unknown): number => {
+  if (typeof value === 'string') {
+    const cleaned = value.replace(/[,，\s円個]/g, '');
+    const num = Number(cleaned);
+    return Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
+  }
   const num = Number(value);
-  return Number.isFinite(num) && num >= 0 ? num : 0;
+  return Number.isFinite(num) && num >= 0 ? Math.round(num) : 0;
 };
 
-const sanitizeProject = (raw: unknown): SewingProject | null => {
+export const sanitizeInventoryItem = (raw: unknown): InventoryItem | null => {
   if (!raw || typeof raw !== 'object') return null;
-  const item = raw as Record<string, unknown>;
-  const id = typeof item.id === 'string' ? item.id.trim() : '';
-  if (!id) return null;
+  const obj = raw as Record<string, unknown>;
+  const code = typeof obj.code === 'string' ? obj.code.trim() : '';
+  const name = typeof obj.name === 'string' ? obj.name.trim() : '';
+  if (!code || !name) return null;
 
   return {
-    id,
-    orderDate: typeof item.orderDate === 'string' ? item.orderDate : '',
-    deliveryDate: typeof item.deliveryDate === 'string' ? item.deliveryDate : '',
-    paymentDate: typeof item.paymentDate === 'string' ? item.paymentDate : '',
-    clientName: typeof item.clientName === 'string' ? item.clientName : '',
-    productName: typeof item.productName === 'string' ? item.productName : '',
-    quantity: toSafeNumber(item.quantity),
-    unitPrice: toSafeNumber(item.unitPrice),
-    materialCost: toSafeNumber(item.materialCost),
-    outsourceCost: toSafeNumber(item.outsourceCost),
-    laborCost: toSafeNumber(item.laborCost),
-    status: isValidStatus(item.status) ? item.status : '資材手配',
-    notes: typeof item.notes === 'string' ? item.notes : '',
+    code,
+    name,
+    shelf: typeof obj.shelf === 'string' ? obj.shelf.trim() : '未設定',
+    feature: typeof obj.feature === 'string' ? obj.feature.trim() : '指定なし',
+    stock: toSafeNonNegativeInt(obj.stock),
+    safetyStock: toSafeNonNegativeInt(obj.safetyStock),
+    unitPrice: toSafeNonNegativeInt(obj.unitPrice),
+    notes: typeof obj.notes === 'string' ? obj.notes.trim() : '',
+    updatedAt: typeof obj.updatedAt === 'string' ? obj.updatedAt.trim() : '',
+    updatedBy: typeof obj.updatedBy === 'string' ? obj.updatedBy.trim() : '',
+    stocktakeAt:
+      typeof obj.stocktakeAt === 'string' ? obj.stocktakeAt.trim() : '',
+    stocktakeBy:
+      typeof obj.stocktakeBy === 'string' ? obj.stocktakeBy.trim() : '',
   };
 };
 
 /**
- * localStorageから案件一覧を読み込む。
- * 初回起動時（キー未保存または空）のみサンプルデータ4件を自動ロード＆保存する。
+ * localStorage（zaiko_navi_items_v1）から在庫品目一覧を読み込む。
+ * 初回起動時（キー未保存または空文字）のみサンプルデータ5件を自動ロード＆保存する。
  */
-export function loadProjectsFromStorage(): SewingProject[] {
+export function loadItemsFromStorage(): InventoryItem[] {
   if (typeof window === 'undefined') {
-    return INITIAL_SAMPLE_PROJECTS;
+    return INITIAL_SAMPLE_ITEMS;
   }
 
   try {
     const raw = window.localStorage.getItem(STORAGE_KEY);
     if (raw === null || raw.trim() === '') {
-      const defaults = INITIAL_SAMPLE_PROJECTS.map((p) => ({ ...p }));
+      const defaults = INITIAL_SAMPLE_ITEMS.map((item) => ({ ...item }));
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults));
       return defaults;
     }
 
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) {
-      const defaults = INITIAL_SAMPLE_PROJECTS.map((p) => ({ ...p }));
+      const defaults = INITIAL_SAMPLE_ITEMS.map((item) => ({ ...item }));
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults));
       return defaults;
     }
 
     return parsed
-      .map(sanitizeProject)
-      .filter((item): item is SewingProject => item !== null);
+      .map(sanitizeInventoryItem)
+      .filter((item): item is InventoryItem => item !== null);
   } catch {
-    const defaults = INITIAL_SAMPLE_PROJECTS.map((p) => ({ ...p }));
+    const defaults = INITIAL_SAMPLE_ITEMS.map((item) => ({ ...item }));
     try {
       window.localStorage.setItem(STORAGE_KEY, JSON.stringify(defaults));
     } catch {
@@ -144,225 +159,155 @@ export function loadProjectsFromStorage(): SewingProject[] {
   }
 }
 
-export function saveProjectsToStorage(projects: SewingProject[]): void {
+/**
+ * 在庫品目一覧をlocalStorage（zaiko_navi_items_v1）のみに保存する
+ */
+export function saveItemsToStorage(items: InventoryItem[]): void {
   if (typeof window === 'undefined') return;
   try {
-    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(projects));
+    window.localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
   } catch (error) {
     console.error('localStorageへの保存に失敗しました:', error);
   }
 }
 
-export function resetToSampleProjects(): SewingProject[] {
-  const defaults = INITIAL_SAMPLE_PROJECTS.map((p) => ({ ...p }));
-  saveProjectsToStorage(defaults);
+/**
+ * 初期サンプルデータ5件へリセットして保存する
+ */
+export function resetToSampleItems(): InventoryItem[] {
+  const defaults = INITIAL_SAMPLE_ITEMS.map((item) => ({ ...item }));
+  saveItemsToStorage(defaults);
   return defaults;
 }
 
 /**
- * 1案件の売上・原価合計・粗利益・粗利率を計算
+ * 在庫ステータスの自動判定
+ * - 現在庫 === 0 → 欠品
+ * - 現在庫 <= 安全在庫 → 要発注
+ * - 現在庫 > 安全在庫 → 適正
  */
-export function calculateProjectMetrics(
-  project: Pick<
-    SewingProject,
-    'quantity' | 'unitPrice' | 'materialCost' | 'outsourceCost' | 'laborCost'
-  >
-): ProjectMetrics {
-  const quantity = toSafeNumber(project.quantity);
-  const unitPrice = toSafeNumber(project.unitPrice);
-  const materialCost = toSafeNumber(project.materialCost);
-  const outsourceCost = toSafeNumber(project.outsourceCost);
-  const laborCost = toSafeNumber(project.laborCost);
+export function getStockStatus(
+  item: Pick<InventoryItem, 'stock' | 'safetyStock'>
+): StockStatus {
+  if (item.stock <= 0) return '欠品';
+  if (item.stock <= item.safetyStock) return '要発注';
+  return '適正';
+}
 
-  const sales = quantity * unitPrice;
-  const totalCost = materialCost + outsourceCost + laborCost;
-  const grossProfit = sales - totalCost;
-  const grossMarginRate = sales > 0 ? (grossProfit / sales) * 100 : 0;
+/**
+ * 要発注または欠品かどうかを判定
+ */
+export function isAlertItem(
+  item: Pick<InventoryItem, 'stock' | 'safetyStock'>
+): boolean {
+  return item.stock <= item.safetyStock;
+}
+
+/**
+ * 識別特徴テキストからバッジの色分けを判定
+ * 青シール＝青バッジ、赤シール＝赤バッジ、緑ラベル＝緑バッジ、黄色バンド＝黄バッジ、透明/白＝グレーバッジ
+ */
+export function getFeatureBadgeTone(feature: string): FeatureBadgeTone {
+  const text = feature || '';
+  if (/青|ブルー|水色|紺/.test(text)) return 'blue';
+  if (/赤|レッド|朱|ピンク/.test(text)) return 'red';
+  if (/緑|グリーン/.test(text)) return 'green';
+  if (/黄|イエロー|オレンジ|橙/.test(text)) return 'yellow';
+  if (/透明|白|クリア|ホワイト|灰|グレー/.test(text)) return 'gray';
+  return 'gray';
+}
+
+/**
+ * 1品目の在庫評価額（現在庫 × 単価）
+ */
+export function calculateItemValuation(
+  item: Pick<InventoryItem, 'stock' | 'unitPrice'>
+): number {
+  return toSafeNonNegativeInt(item.stock) * toSafeNonNegativeInt(item.unitPrice);
+}
+
+/**
+ * 画面上部KPIサマリーの集計
+ */
+export function calculateZaikoKpi(items: InventoryItem[]): ZaikoKpiSummary {
+  let alertCount = 0;
+  let outOfStockCount = 0;
+  let healthyCount = 0;
+  let totalValuation = 0;
+  let stocktakeDoneCount = 0;
+
+  for (const item of items) {
+    const status = getStockStatus(item);
+    if (status === '欠品') {
+      alertCount += 1;
+      outOfStockCount += 1;
+    } else if (status === '要発注') {
+      alertCount += 1;
+    } else {
+      healthyCount += 1;
+    }
+    totalValuation += calculateItemValuation(item);
+    if (item.stocktakeAt) {
+      stocktakeDoneCount += 1;
+    }
+  }
 
   return {
-    sales,
-    totalCost,
-    grossProfit,
-    grossMarginRate,
+    totalItems: items.length,
+    alertCount,
+    outOfStockCount,
+    healthyCount,
+    totalValuation,
+    stocktakeDoneCount,
   };
 }
 
 /**
- * 案件IDを自動採番（例: 2026-1205）
- * 受注日の YYYY-MM をベースに既存最大連番 + 1 を付与する
+ * 現在日時を「YYYY/MM/DD HH:mm」形式で返す（最終更新日時・棚卸し記録用）
  */
-export function generateNextProjectId(
-  projects: SewingProject[],
-  orderDate: string
-): string {
-  const match = /^(\d{4})-(\d{2})/.exec(orderDate);
+export function getNowTimestamp(): string {
   const now = new Date();
-  const year = match ? match[1] : String(now.getFullYear());
-  const month = match ? match[2] : String(now.getMonth() + 1).padStart(2, '0');
-  const prefix = `${year}-${month}`;
-
-  let maxSeq = 0;
-  for (const project of projects) {
-    if (project.id.startsWith(prefix)) {
-      const suffix = project.id.slice(prefix.length);
-      const seq = parseInt(suffix, 10);
-      if (Number.isFinite(seq) && seq > maxSeq) {
-        maxSeq = seq;
-      }
-    }
-  }
-
-  return `${prefix}${String(maxSeq + 1).padStart(2, '0')}`;
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${y}/${m}/${d} ${hh}:${mm}`;
 }
 
 /**
- * 対象月のKPIおよび全期間の未入金残高を集計
+ * ファイル名用の日付文字列（YYYYMMDD_HHmm）
  */
-export function calculateKpiSummary(
-  targetProjects: SewingProject[],
-  allProjects: SewingProject[]
-): MonthlyKpiSummary {
-  let totalSales = 0;
-  let totalCost = 0;
-  let totalMaterialCost = 0;
-  let totalOutsourceCost = 0;
-  let totalLaborCost = 0;
-  let totalGrossProfit = 0;
-  let paidAmount = 0;
-  let paidCount = 0;
-
-  for (const project of targetProjects) {
-    const metrics = calculateProjectMetrics(project);
-    totalSales += metrics.sales;
-    totalCost += metrics.totalCost;
-    totalMaterialCost += toSafeNumber(project.materialCost);
-    totalOutsourceCost += toSafeNumber(project.outsourceCost);
-    totalLaborCost += toSafeNumber(project.laborCost);
-    totalGrossProfit += metrics.grossProfit;
-    if (project.status === '入金完了') {
-      paidAmount += metrics.sales;
-      paidCount += 1;
-    }
-  }
-
-  let unpaidBalance = 0;
-  let unpaidCount = 0;
-  for (const project of allProjects) {
-    if (project.status === '請求済') {
-      const metrics = calculateProjectMetrics(project);
-      unpaidBalance += metrics.sales;
-      unpaidCount += 1;
-    }
-  }
-
-  const averageMarginRate = totalSales > 0 ? (totalGrossProfit / totalSales) * 100 : 0;
-
-  return {
-    projectCount: targetProjects.length,
-    totalSales,
-    totalCost,
-    totalMaterialCost,
-    totalOutsourceCost,
-    totalLaborCost,
-    totalGrossProfit,
-    averageMarginRate,
-    unpaidBalance,
-    unpaidCount,
-    paidAmount,
-    paidCount,
-  };
+export function getFileTimestamp(): string {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  return `${y}${m}${d}_${hh}${mm}`;
 }
 
 /**
- * 金額を日本円表記へフォーマット
+ * 日本円フォーマット（例: ¥22,310）
  */
 export function formatYen(amount: number): string {
   return `¥${Math.round(amount).toLocaleString('ja-JP')}`;
 }
 
 /**
- * 日付 YYYY-MM-DD を YYYY/MM/DD へフォーマット
+ * 次の部品コード候補を生成（例: PT-206）
  */
-export function formatDateSlash(dateStr: string): string {
-  if (!dateStr) return '-';
-  return dateStr.replace(/-/g, '/');
-}
-
-/**
- * 日付 YYYY-MM-DD を短縮表示 (MM/DD または YYYY/MM/DD)
- */
-export function formatDateShort(dateStr: string): string {
-  if (!dateStr) return '-';
-  const parts = dateStr.split('-');
-  if (parts.length !== 3) return dateStr;
-  return `${parts[0]}/${parts[1]}/${parts[2]}`;
-}
-
-/**
- * 月キー YYYY-MM を日本語表記へ変換
- */
-export function formatMonthLabel(monthKey: string): string {
-  if (monthKey === 'ALL') return '全期間';
-  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
-  if (!match) return monthKey;
-  return `${match[1]}年${parseInt(match[2], 10)}月`;
-}
-
-/**
- * 今日のYYYY-MM-DDを取得
- */
-export function getTodayString(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-/**
- * 今日のYYYY-MMを取得
- */
-export function getCurrentMonthKey(): string {
-  const now = new Date();
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  return `${y}-${m}`;
-}
-
-/**
- * 基準日から指定日数後の日付(YYYY-MM-DD)を返す
- */
-export function addDays(dateStr: string, days: number): string {
-  const date = dateStr ? new Date(`${dateStr}T00:00:00`) : new Date();
-  if (Number.isNaN(date.getTime())) return getTodayString();
-  date.setDate(date.getDate() + days);
-  const y = date.getFullYear();
-  const m = String(date.getMonth() + 1).padStart(2, '0');
-  const d = String(date.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-/**
- * 指定日の翌月末日(YYYY-MM-DD)を返す（入金予定日のデフォルト用）
- */
-export function getNextMonthEnd(dateStr: string): string {
-  const date = dateStr ? new Date(`${dateStr}T00:00:00`) : new Date();
-  if (Number.isNaN(date.getTime())) return getTodayString();
-  const nextMonthEnd = new Date(date.getFullYear(), date.getMonth() + 2, 0);
-  const y = nextMonthEnd.getFullYear();
-  const m = String(nextMonthEnd.getMonth() + 1).padStart(2, '0');
-  const d = String(nextMonthEnd.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
-
-/**
- * 月キーを前後に1ヶ月移動
- */
-export function shiftMonthKey(monthKey: string, delta: number): string {
-  const match = /^(\d{4})-(\d{2})$/.exec(monthKey);
-  const now = new Date();
-  const year = match ? parseInt(match[1], 10) : now.getFullYear();
-  const month = match ? parseInt(match[2], 10) - 1 : now.getMonth();
-  const shifted = new Date(year, month + delta, 1);
-  return `${shifted.getFullYear()}-${String(shifted.getMonth() + 1).padStart(2, '0')}`;
+export function suggestNextItemCode(items: InventoryItem[]): string {
+  let maxPt = 100;
+  for (const item of items) {
+    const m = /^PT-(\d+)$/i.exec(item.code.trim());
+    if (m) {
+      const n = parseInt(m[1], 10);
+      if (Number.isFinite(n) && n > maxPt) {
+        maxPt = n;
+      }
+    }
+  }
+  return `PT-${maxPt + 1}`;
 }

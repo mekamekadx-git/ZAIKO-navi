@@ -1,5 +1,5 @@
-// NUI-FLOW Service Worker (端末内完結・最小構成)
-const CACHE_NAME = 'nui-flow-v1';
+// ZAIKO-navi Service Worker (端末内完結・最小構成)
+const CACHE_NAME = 'zaiko-navi-v1';
 
 self.addEventListener('install', () => {
   self.skipWaiting();

@@ -1,123 +1,144 @@
 'use client';
 
 import React from 'react';
-import { TrendingUp, Wallet, AlertCircle } from 'lucide-react';
-import { MonthlyKpiSummary } from '@/types/project';
-import { formatMonthLabel, formatYen } from '@/lib/storage';
+import { PackageCheck, AlertTriangle, Coins } from 'lucide-react';
+import { ZaikoKpiSummary } from '@/types/inventory';
+import { formatYen } from '@/lib/storage';
 
 interface KpiSummaryProps {
-  summary: MonthlyKpiSummary;
-  selectedMonth: string;
-  isCurrentMonth: boolean;
-  onClickUnpaid: () => void;
-  unpaidFilterActive: boolean;
+  summary: ZaikoKpiSummary;
+  activeTab: string;
+  sortByValuation: boolean;
+  onClickAllItems: () => void;
+  onClickAlertItems: () => void;
+  onClickValuation: () => void;
 }
 
 export function KpiSummary({
   summary,
-  selectedMonth,
-  isCurrentMonth,
-  onClickUnpaid,
-  unpaidFilterActive,
+  activeTab,
+  sortByValuation,
+  onClickAllItems,
+  onClickAlertItems,
+  onClickValuation,
 }: KpiSummaryProps) {
-  const periodTitle =
-    selectedMonth === 'ALL'
-      ? '全期間'
-      : isCurrentMonth
-      ? '今月'
-      : formatMonthLabel(selectedMonth);
-
-  const marginBadgeStyle =
-    summary.averageMarginRate >= 35
-      ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-      : summary.averageMarginRate >= 20
-      ? 'bg-navy-50 text-navy-800 border-navy-200'
-      : 'bg-rose-50 text-rose-700 border-rose-200';
+  const isAllActive = activeTab === 'ALL' && !sortByValuation;
+  const isAlertActive = activeTab === 'ALERT';
+  const hasAlerts = summary.alertCount > 0;
 
   return (
-    <section aria-label="KPIサマリー" className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-      {/* 1. 今月の売上合計 */}
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4 relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-1 h-full bg-[#1e3a8a]" />
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs font-semibold text-slate-500 tracking-wide">
-            {periodTitle}の売上合計
-          </span>
-          <span className="w-7 h-7 rounded-lg bg-[#1e3a8a]/10 text-[#1e3a8a] flex items-center justify-center">
-            <Wallet className="w-4 h-4" />
-          </span>
-        </div>
-        <div className="text-2xl sm:text-[26px] font-bold text-slate-900 tracking-tight tabular-nums">
-          {formatYen(summary.totalSales)}
-        </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs text-slate-500">
-          <span>対象案件：{summary.projectCount}件</span>
-          <span className="tabular-nums">原価計 {formatYen(summary.totalCost)}</span>
-        </div>
-      </div>
-
-      {/* 2. 今月の粗利益合計（および平均粗利率%） */}
-      <div className="bg-white rounded-xl border border-slate-200/90 shadow-sm p-4 relative overflow-hidden">
-        <div className="absolute top-0 left-0 w-1 h-full bg-emerald-600" />
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs font-semibold text-slate-500 tracking-wide">
-            {periodTitle}の粗利益合計
-          </span>
-          <span className="w-7 h-7 rounded-lg bg-emerald-50 text-emerald-700 flex items-center justify-center">
-            <TrendingUp className="w-4 h-4" />
-          </span>
-        </div>
-        <div className="flex items-baseline gap-2 flex-wrap">
-          <span
-            className={`text-2xl sm:text-[26px] font-bold tracking-tight tabular-nums ${
-              summary.totalGrossProfit < 0 ? 'text-rose-600' : 'text-slate-900'
-            }`}
-          >
-            {formatYen(summary.totalGrossProfit)}
-          </span>
-          <span
-            className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-bold border tabular-nums ${marginBadgeStyle}`}
-          >
-            平均粗利率 {summary.averageMarginRate.toFixed(1)}%
-          </span>
-        </div>
-        <div className="mt-1.5 text-xs text-slate-500 flex items-center gap-2 flex-wrap tabular-nums">
-          <span>資材 {formatYen(summary.totalMaterialCost)}</span>
-          <span className="text-slate-300">/</span>
-          <span>外注 {formatYen(summary.totalOutsourceCost)}</span>
-          <span className="text-slate-300">/</span>
-          <span>工賃 {formatYen(summary.totalLaborCost)}</span>
-        </div>
-      </div>
-
-      {/* 3. 未入金残高（ステータスが「請求済」の合計金額） */}
+    <section
+      aria-label="在庫KPIサマリー"
+      className="grid grid-cols-1 sm:grid-cols-3 gap-3"
+    >
+      {/* 1. 登録品目数 */}
       <button
         type="button"
-        onClick={onClickUnpaid}
-        className={`text-left bg-white rounded-xl border shadow-sm p-4 relative overflow-hidden transition-all active:scale-[0.99] ${
-          unpaidFilterActive
-            ? 'border-rose-500 ring-2 ring-rose-500/20'
-            : 'border-slate-200/90 hover:border-rose-300'
+        onClick={onClickAllItems}
+        className={`text-left bg-white rounded-2xl border-2 shadow-sm p-4 relative overflow-hidden transition-all active:scale-[0.99] ${
+          isAllActive
+            ? 'border-[#166534] ring-2 ring-[#166534]/20'
+            : 'border-slate-200/90 hover:border-[#166534]/50'
         }`}
       >
-        <div className="absolute top-0 left-0 w-1 h-full bg-rose-600" />
-        <div className="flex items-center justify-between mb-1.5">
-          <span className="text-xs font-semibold text-slate-500 tracking-wide">
-            未入金残高（請求済）
+        <div className="absolute top-0 left-0 w-1.5 h-full bg-[#166534]" />
+        <div className="flex items-center justify-between mb-1.5 pl-1">
+          <span className="text-xs sm:text-sm font-bold text-slate-600">
+            登録品目数
           </span>
-          <span className="w-7 h-7 rounded-lg bg-rose-50 text-rose-600 flex items-center justify-center">
-            <AlertCircle className="w-4 h-4" />
+          <span className="w-8 h-8 rounded-xl bg-[#166534]/10 text-[#166534] flex items-center justify-center">
+            <PackageCheck className="w-4 h-4 stroke-[2.2]" />
           </span>
         </div>
-        <div className="text-2xl sm:text-[26px] font-bold text-rose-700 tracking-tight tabular-nums">
-          {formatYen(summary.unpaidBalance)}
+        <div className="pl-1 flex items-baseline gap-1.5">
+          <span className="text-xs font-bold text-slate-500">全</span>
+          <span className="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-nums">
+            {summary.totalItems}
+          </span>
+          <span className="text-sm font-bold text-slate-600">品目</span>
         </div>
-        <div className="mt-1.5 flex items-center justify-between text-xs">
+        <div className="mt-2 pl-1 flex items-center justify-between text-xs">
           <span className="text-slate-500">
-            請求済：{summary.unpaidCount}件（全期間）
+            適正 {summary.healthyCount}件 / 棚卸済 {summary.stocktakeDoneCount}件
           </span>
-          <span className="text-rose-600 font-semibold">
-            {unpaidFilterActive ? '絞込中' : 'タップで絞込 →'}
+          <span className="text-[#166534] font-bold">
+            {isAllActive ? '全件表示中' : 'タップで全表示 →'}
+          </span>
+        </div>
+      </button>
+
+      {/* 2. 要発注・警告（現在庫 <= 安全在庫） */}
+      <button
+        type="button"
+        onClick={onClickAlertItems}
+        className={`text-left rounded-2xl border-2 shadow-sm p-4 relative overflow-hidden transition-all active:scale-[0.99] ${
+          isAlertActive
+            ? 'bg-red-50 border-red-600 ring-2 ring-red-600/25'
+            : hasAlerts
+            ? 'bg-red-50/70 border-red-300 hover:border-red-500'
+            : 'bg-white border-slate-200/90 hover:border-red-300'
+        }`}
+      >
+        <div className="absolute top-0 left-0 w-1.5 h-full bg-red-600" />
+        <div className="flex items-center justify-between mb-1.5 pl-1">
+          <span className="text-xs sm:text-sm font-extrabold text-red-800">
+            要発注・警告（安全在庫以下）
+          </span>
+          <span className="w-8 h-8 rounded-xl bg-red-100 text-red-700 flex items-center justify-center">
+            <AlertTriangle className="w-4 h-4 stroke-[2.4]" />
+          </span>
+        </div>
+        <div className="pl-1 flex items-baseline gap-2 flex-wrap">
+          <span
+            className={`text-2xl sm:text-3xl font-black tracking-tight tabular-nums ${
+              hasAlerts ? 'text-red-700' : 'text-slate-700'
+            }`}
+          >
+            {summary.alertCount}
+          </span>
+          <span className="text-sm font-extrabold text-red-800">品目</span>
+          {summary.outOfStockCount > 0 && (
+            <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-red-600 text-white">
+              うち欠品 {summary.outOfStockCount}件
+            </span>
+          )}
+        </div>
+        <div className="mt-2 pl-1 flex items-center justify-between text-xs">
+          <span className="text-red-800/80 font-medium">
+            {hasAlerts ? '早めの手配が必要です' : 'すべて安全在庫以上'}
+          </span>
+          <span className="text-red-700 font-extrabold">
+            {isAlertActive ? '要発注のみ絞込中' : 'タップで絞込 →'}
+          </span>
+        </div>
+      </button>
+
+      {/* 3. 在庫評価額合計（現在庫 × 単価） */}
+      <button
+        type="button"
+        onClick={onClickValuation}
+        className={`text-left bg-white rounded-2xl border-2 shadow-sm p-4 relative overflow-hidden transition-all active:scale-[0.99] ${
+          sortByValuation
+            ? 'border-[#166534] ring-2 ring-[#166534]/20'
+            : 'border-slate-200/90 hover:border-[#166534]/50'
+        }`}
+      >
+        <div className="absolute top-0 left-0 w-1.5 h-full bg-emerald-600" />
+        <div className="flex items-center justify-between mb-1.5 pl-1">
+          <span className="text-xs sm:text-sm font-bold text-slate-600">
+            在庫評価額合計
+          </span>
+          <span className="w-8 h-8 rounded-xl bg-emerald-50 text-[#166534] flex items-center justify-center">
+            <Coins className="w-4 h-4 stroke-[2.2]" />
+          </span>
+        </div>
+        <div className="pl-1 text-2xl sm:text-3xl font-black text-slate-900 tracking-tight tabular-nums">
+          {formatYen(summary.totalValuation)}
+        </div>
+        <div className="mt-2 pl-1 flex items-center justify-between text-xs">
+          <span className="text-slate-500">現在庫 × 単価 の合計金額</span>
+          <span className="text-[#166534] font-bold">
+            {sortByValuation ? '金額順で表示中' : 'タップで金額順 →'}
           </span>
         </div>
       </button>
